@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "02b65722-11f4-4672-8d0e-ad5e2d32a69d",
     "name": "METT-DataPortal",
-    "description": "METT Data Portal REST API.\n\n**Auth:** collection-level Bearer `{{bearer-token-current}}` (set in the Postman environment).\n\n**Host:** `{{mett-current}}` from the environment (local / dev / prod).\n\n**Fixtures:** each top-level folder starts with an `00-Init-set-…-fixtures` request. Run that request first for the folder you are exercising; it writes collection variables from the `fixtures` object in its Pre-request Script. Edit values there when fixtures change.\n\nRun **CoreAPIs / Releases / List-Releases** after CoreAPIs init when exercising X-METT-Release scenarios; it stores `resolved_release_version`.\n\n**Annotation comparison:** folder `Annotation comparison / BU vs BF` compares BU_ATCC8492 gene fixtures (dnaA, rpsR, AMR, defense) against BF_NCTC9343 orthologs (run `00-Init-set-Annotation-comparison-fixtures` first).\n\n**Visibility / Admin:** species and strains use an `enabled` flag in Elasticsearch. After changing enablement via ingest, call **CoreAPIs / Admin / Cache-Rebuild-Visibility-Registries** (admin JWT) to reload in-memory registries. Disabled species (fixture `species_acronym_disabled`, default BF) must not appear in species, type-strain, genome, or gene search results.\n\n**PyHMMER:** run `PyHmmer / Catalog`, then `PyHmmer / 01 Smoke — BU and PV`. Other folders under PyHmmer are separate scenarios. `{{mett-current}}` selects local or production.",
+    "description": "METT Data Portal REST API.\n\n**Auth:** collection-level Bearer `{{bearer-token-current}}` (set in the Postman environment).\n\n**Host:** `{{mett-current}}` from the environment (local / dev / prod).\n\n**Fixtures:** each top-level folder starts with an `00-Init-set-…-fixtures` request. Run that request first for the folder you are exercising; it writes collection variables from the `fixtures` object in its Pre-request Script. Edit values there when fixtures change.\n\nRun **CoreAPIs / Releases / List-Releases** after CoreAPIs init when exercising X-METT-Release scenarios; it stores `resolved_release_version`.\n\n**Annotation comparison:** folder `Annotation comparison / BU vs BF` compares BU_ATCC8492 gene fixtures (dnaA, rpsR, AMR, defense) against BF_NCTC9343 orthologs (run `00-Init-set-Annotation-comparison-fixtures` first).\n\n**Visibility / Admin:** species and strains use an `enabled` flag in Elasticsearch. After changing enablement via ingest, call **CoreAPIs / Admin / Cache-Rebuild-Visibility-Registries** (admin JWT) to reload in-memory registries. Disabled species (fixture `species_acronym_disabled`, default BF) must not appear in species, type-strain, genome, or gene search results.\n\n**PyHMMER:** run `PyHmmer / Catalog`, then `PyHmmer / 01 Smoke — BU and PV`. Other folders under PyHmmer are separate scenarios. `{{mett-current}}` selects local or production.\n\n**GFF ingest BU_2243B:** folder `GFF ingest BU_2243B` checks the new mettannotator GFF for this isolate. Free-text fields must come back decoded (`7,8-dihydroneopterin`, `144.5%`), not as `%2C` or `%25`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "19420352"
   },
@@ -5818,6 +5818,701 @@
             "type": "text/javascript",
             "exec": [
               "const expected = [\"cmp_bf_missing_fields\", \"cmp_bf_present_fields\", \"cmp_bu_missing_fields\", \"cmp_bu_present_fields\", \"cmp_expected_locus\", \"cmp_gaps_vs_bu\", \"isolate_name\", \"isolate_name_bf\", \"isolates_bu_bf\", \"locus_tag_bf\", \"locus_tag_cmp_amr\", \"locus_tag_cmp_defense\", \"locus_tag_cmp_dnaa\", \"locus_tag_cmp_rpsr\", \"pfam_cmp_dnaa\", \"species_acronym\", \"species_acronym_bf\"];\npm.test(\"Folder fixtures are set on the collection\", function () {\n    expected.forEach(function (key) {\n        const v = pm.collectionVariables.get(key);\n        pm.expect(v, key + \" should be set\").to.not.be.undefined;\n        pm.expect(v, key + \" should not be null\").to.not.eql(null);\n    });\n});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GFF ingest BU_2243B",
+      "item": [
+        {
+          "name": "01-Gene-count-matches-CDS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"BU_2243B has one gene row per CDS\", function () {",
+                  "    const pagination = pm.response.json().pagination;",
+                  "    pm.expect(pagination.total_results).to.eql(parseInt(pm.collectionVariables.get(\"gff2243_gene_count\"), 10));",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mett-current}}/api/genomes/{{isolate_name_bu_2243b}}/genes?page=1&per_page=1",
+              "host": [
+                "{{mett-current}}"
+              ],
+              "path": [
+                "api",
+                "genomes",
+                "{{isolate_name_bu_2243b}}",
+                "genes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "One indexed gene per protein CDS in BU_2243B_annotations.gff (3682). Fails when the file is ingested as CDS-only, because import keeps type=gene rows."
+          },
+          "response": []
+        },
+        {
+          "name": "02-dnaA-coordinates-and-ids",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_dnaa\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"dnaA coordinates and name match the GFF\", function () {",
+                  "    pm.expect(gene.seq_id).to.eql(\"contig_1\");",
+                  "    pm.expect(gene.start_position).to.eql(1);",
+                  "    pm.expect(gene.end_position).to.eql(1386);",
+                  "    pm.expect(gene.gene_name).to.eql(\"dnaA\");",
+                  "    pm.expect(gene.product).to.eql(\"Chromosomal replication initiator protein DnaA\");",
+                  "    pm.expect(String(gene.product_source).toLowerCase()).to.eql(\"prokka\");",
+                  "});",
+                  "",
+                  "pm.test(\"Identifier lists are separate tokens\", function () {",
+                  "    pm.expect(gene.pfam).to.include(\"PF00308\");",
+                  "    pm.expect(gene.kegg).to.include(\"ko:K02313\");",
+                  "    pm.expect(gene.interpro).to.include(\"IPR001957\");",
+                  "    pm.expect(gene.cog_funcats).to.include(\"L\");",
+                  "    pm.expect(gene.cog_id).to.include(\"COG0593\");",
+                  "    pm.expect(gene.eggnog).to.eql(\"411479.BACUNI_01739\");",
+                  "    [\"pfam\", \"kegg\", \"interpro\", \"cog_id\", \"cog_funcats\"].forEach(function (field) {",
+                  "        gene[field].forEach(function (token) {",
+                  "            pm.expect(token, field).to.not.include(\",\");",
+                  "            pm.expect(token, field).to.not.include(\"%\");",
+                  "        });",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"dnaA payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_dnaa}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_dnaa}}"
+                ]
+              }
+            },
+            "description": "Stable dnaA call. Identifier lists stay split tokens, and no text field is left percent-encoded."
+          },
+          "response": []
+        },
+        {
+          "name": "03-Product-comma-is-decoded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_product\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"Product displays a comma instead of %2C\", function () {",
+                  "    pm.expect(gene.product).to.eql(\"Glycosyltransferase, group 2 family protein\");",
+                  "    pm.expect(gene.product).to.not.include(\"%2C\");",
+                  "});",
+                  "",
+                  "pm.test(\"UniRef cross-reference survived attribute parsing\", function () {",
+                  "    const hit = (gene.dbxref || []).find(function (entry) { return entry.db === \"UniRef\"; });",
+                  "    pm.expect(hit, \"Dbxref UniRef\").to.be.an(\"object\");",
+                  "    pm.expect(hit.ref).to.eql(\"UniRef90_A0ABC9N965\");",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_product}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_product}}"
+                ]
+              }
+            },
+            "description": "GFF product is Glycosyltransferase%2C group 2 family protein. The API must return the comma."
+          },
+          "response": []
+        },
+        {
+          "name": "04-Product-prime-comma-is-decoded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_cpda\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"Product displays 3',5' instead of 3'%2C5'\", function () {",
+                  "    pm.expect(gene.product).to.eql(\"3',5'-cyclic adenosine monophosphate phosphodiesterase CpdA\");",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_cpda}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_cpda}}"
+                ]
+              }
+            },
+            "description": "GFF product is 3'%2C5'-cyclic adenosine monophosphate phosphodiesterase CpdA. The API must return 3',5'."
+          },
+          "response": []
+        },
+        {
+          "name": "05-UniFIRE-fullname-comma-is-decoded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_unifire\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "const decoded = \"7,8-dihydroneopterin aldolase\";",
+                  "",
+                  "pm.test(\"UniFIRE names display 7,8 instead of 7%2C8\", function () {",
+                  "    pm.expect(gene.uf_prot_rec_fullname).to.eql(decoded);",
+                  "    pm.expect(gene.unifire, \"unifire block\").to.be.an(\"object\");",
+                  "    pm.expect(gene.unifire.protein_fullname).to.eql(decoded);",
+                  "    pm.expect(gene.unifire.alt_protein_fullname).to.eql(decoded);",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_unifire}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_unifire}}"
+                ]
+              }
+            },
+            "description": "GFF uf_prot_rec_fullname and uf_prot_alt_fullname are 7%2C8-dihydroneopterin aldolase. Both API names must return 7,8."
+          },
+          "response": []
+        },
+        {
+          "name": "06-Mixed-list-comma-and-encoded-comma",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_mixed\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"Fullname keeps the list comma and decodes the comma inside 3,4\", function () {",
+                  "    pm.expect(gene.uf_prot_rec_fullname).to.eql(",
+                  "        \"Riboflavin biosynthesis protein RibBA,3,4-dihydroxy-2-butanone 4-phosphate synthase\"",
+                  "    );",
+                  "    pm.expect(gene.unifire.protein_fullname).to.eql(gene.uf_prot_rec_fullname);",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_mixed}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_mixed}}"
+                ]
+              }
+            },
+            "description": "The comma between protein names stays a separator. The comma inside 3,4-dihydroxy is percent-encoded in the GFF and must be decoded in the API."
+          },
+          "response": []
+        },
+        {
+          "name": "07-Pseudogene-note-percent-is-decoded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_note\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"Note displays 144.5% instead of 144.5%25\", function () {",
+                  "    pm.expect(gene.metadata, \"metadata.note missing\").to.be.an(\"object\");",
+                  "    pm.expect(gene.metadata.note).to.eql(",
+                  "        \"Pseudogene candidate. Reason(s):ORF is 144.5% of the average length of hits to this gene.\"",
+                  "    );",
+                  "});",
+                  "",
+                  "pm.test(\"dbCAN family from dbcan_annotation is returned\", function () {",
+                  "    pm.expect(gene.dbcan, \"dbcan block missing\").to.be.an(\"object\");",
+                  "    pm.expect(gene.dbcan.prot_type).to.eql(\"CAZyme\");",
+                  "    pm.expect(gene.dbcan.prot_family).to.include(\"GH77_e22\");",
+                  "    pm.expect(gene.dbcan.prot_family).to.include(\"CBM20_e2\");",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_note}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_note}}"
+                ]
+              }
+            },
+            "description": "GFF tag Note uses %25 for a percent sign and the importer currently reads lowercase note. The API metadata.note must contain 144.5%, and dbCAN families from dbcan_annotation must still be present."
+          },
+          "response": []
+        },
+        {
+          "name": "08-AMR-symbol-from-renamed-tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function encodedHits(value, path, found) {",
+                  "    if (typeof value === \"string\") {",
+                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
+                  "            found.push(path + \" = \" + value);",
+                  "        }",
+                  "        return;",
+                  "    }",
+                  "    if (Array.isArray(value)) {",
+                  "        value.forEach(function (item, i) {",
+                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                  "        });",
+                  "        return;",
+                  "    }",
+                  "    if (value && typeof value === \"object\") {",
+                  "        Object.keys(value).forEach(function (key) {",
+                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                  "        });",
+                  "    }",
+                  "}",
+                  "",
+                  "function assertDecoded(gene) {",
+                  "    const found = [];",
+                  "    encodedHits(gene, \"gene\", found);",
+                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                  "}",
+                  "",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const gene = pm.response.json().data;",
+                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_amr\"));",
+                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
+                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                  "});",
+                  "",
+                  "pm.test(\"AMR symbol and name are populated\", function () {",
+                  "    pm.expect(gene.has_amr_info).to.eql(true);",
+                  "    pm.expect(gene.amr).to.be.an(\"array\").and.to.have.lengthOf.at.least(1);",
+                  "    pm.expect(gene.amr[0].gene_symbol).to.eql(\"tet(Q)\");",
+                  "    pm.expect(gene.amr[0].sequence_name).to.eql(\"tetracycline resistance ribosomal protection protein Tet(Q)\");",
+                  "    pm.expect(gene.amr[0].drug_class).to.eql(\"TETRACYCLINE\");",
+                  "});",
+                  "",
+                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
+                  "    assertDecoded(gene);",
+                  "});"
+                ],
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{mett-current}}/api/genes/{{gff2243_amr}}",
+                "host": [
+                  "{{mett-current}}"
+                ],
+                "path": [
+                  "api",
+                  "genes",
+                  "{{gff2243_amr}}"
+                ]
+              }
+            },
+            "description": "New GFF stores the symbol on amrfinderplus_element_symbol. The API field remains amr[].gene_symbol and must show tet(Q), not an empty symbol."
+          },
+          "response": []
+        }
+      ],
+      "description": "Checks BU_2243B after the new mettannotator GFF is ingested (gene rows copied from CDS). Free-text fields must return decoded characters: a comma for `%2C` and a percent sign for `%25`. A literal `%2C` or `%25` anywhere in the gene payload fails the request. Mobilome and virify are not asserted; those steps are applied after this file.",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const fixtures = {\n    isolate_name_bu_2243b: \"BU_2243B\",\n    gff2243_gene_count: \"3682\",\n    gff2243_dnaa: \"BU_2243B_00001\",\n    gff2243_product: \"BU_2243B_00007\",\n    gff2243_cpda: \"BU_2243B_00065\",\n    gff2243_unifire: \"BU_2243B_00005\",\n    gff2243_mixed: \"BU_2243B_00231\",\n    gff2243_note: \"BU_2243B_00004\",\n    gff2243_amr: \"BU_2243B_00685\"\n};\n\nObject.entries(fixtures).forEach(([key, value]) => {\n    pm.collectionVariables.set(key, value);\n});"
             ]
           }
         }
