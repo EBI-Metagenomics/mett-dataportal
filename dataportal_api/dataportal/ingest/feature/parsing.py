@@ -1,3 +1,36 @@
+from urllib.parse import unquote
+
+
+def decode_gff_value(value: str | None) -> str | None:
+    """Turn GFF3 percent-escapes into the characters they stand for.
+
+    ``%2C`` is a comma and ``%25`` is a percent sign. A value that is already
+    decoded, including one that contains a literal percent sign, is unchanged.
+    Backslash escapes such as ``\\,`` are left as stored.
+    """
+    if value is None or "%" not in value:
+        return value
+    return unquote(value)
+
+
+def parse_gff_attributes(attributes: str) -> dict[str, str]:
+    """Split a GFF column-9 string and percent-decode each value.
+
+    Decoding happens after the ``;`` and ``=`` split, so an encoded comma stays
+    inside its attribute and a raw comma can still separate list items.
+    """
+    parsed: dict[str, str] = {}
+    for item in attributes.split(";"):
+        if "=" not in item:
+            continue
+        key, value = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        parsed[key] = decode_gff_value(value.strip()) or ""
+    return parsed
+
+
 def split_gff_list(value: str | None, sep: str = ",") -> list[str]:
     """Split a GFF attribute value into a list of non-empty tokens."""
     if not value:

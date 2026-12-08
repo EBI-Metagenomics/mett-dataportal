@@ -9,7 +9,10 @@ from dataportal.ingest.feature.sources import (
     load_protein_seqs,
     load_protein_seqs_from_file,
 )
-from dataportal.ingest.feature.parsing import parse_gene_gff_annotations
+from dataportal.ingest.feature.parsing import (
+    parse_gene_gff_annotations,
+    parse_gff_attributes,
+)
 from dataportal.ingest.ftp_paths import (
     DEFAULT_FAA_PATH_TEMPLATE,
     DEFAULT_GFF_DIR_TEMPLATE,
@@ -113,21 +116,15 @@ class GFFGenes(Flow):
             else:
                 listed = ftp.nlst(gff_dir)
         except Exception as exc:
-            print(
-                f"[import_features] skip {raw_isolate}: cannot list {gff_dir} ({exc})"
-            )
+            print(f"[import_features] skip {raw_isolate}: cannot list {gff_dir} ({exc})")
             return False
 
         gffs = [p for p in listed if is_primary_annotations_gff(p)]
         if not gffs:
-            print(
-                f"[import_features] skip {raw_isolate}: no *_annotations.gff in {gff_dir}"
-            )
+            print(f"[import_features] skip {raw_isolate}: no *_annotations.gff in {gff_dir}")
             return False
 
-        faa = format_ftp_path(
-            self.faa_path_template, base=self._source_root(), isolate=raw_isolate
-        )
+        faa = format_ftp_path(self.faa_path_template, base=self._source_root(), isolate=raw_isolate)
         protein_seqs = {}
         try:
             if self.local_root:
@@ -168,9 +165,7 @@ class GFFGenes(Flow):
             "drug_class": attr_dict.get("drug_class"),
             "drug_subclass": attr_dict.get("drug_subclass"),
             "uf_keyword": [
-                kw.strip()
-                for kw in attr_dict.get("uf_keyword", "").split(",")
-                if kw.strip()
+                kw.strip() for kw in attr_dict.get("uf_keyword", "").split(",") if kw.strip()
             ],
             "uf_ecnumber": attr_dict.get("uf_prot_rec_ecnumber"),
         }
@@ -199,11 +194,7 @@ class GFFGenes(Flow):
                     if len(cols) != 9 or cols[2] != "gene":
                         continue
                     seq_id, _, _, start, end, _, strand, _, attributes = cols
-                    attr = dict(
-                        item.split("=", 1)
-                        for item in attributes.split(";")
-                        if "=" in item
-                    )
+                    attr = parse_gff_attributes(attributes)
 
                     locus_tag = attr.get("locus_tag")
                     if not locus_tag:

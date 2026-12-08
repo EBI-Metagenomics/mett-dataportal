@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional, Type, TypeVar
 
+from dataportal.ingest.feature.parsing import decode_gff_value
 from dataportal.schema.core.gene_schemas import (
     AMRSchema,
     DBXRefSchema,
@@ -17,6 +18,17 @@ from dataportal.schema.core.gene_schemas import (
 )
 
 T = TypeVar("T")
+
+
+def _decode_annotation(value: Any) -> Any:
+    """Decode GFF percent-escapes on text already stored in Elasticsearch."""
+    if isinstance(value, str):
+        return decode_gff_value(value)
+    if isinstance(value, list):
+        return [_decode_annotation(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _decode_annotation(item) for key, item in value.items()}
+    return value
 
 
 def _has_value(value: Any) -> bool:
@@ -45,6 +57,7 @@ def _build_metadata(hit_dict: Dict[str, Any]) -> Optional[GeneMetadataSchema]:
 
 def hit_dict_to_gene_response(hit_dict: Dict[str, Any]) -> GeneResponseSchema:
     """Convert a flat Elasticsearch gene document into a grouped API response."""
+    hit_dict = _decode_annotation(hit_dict)
     dbxref_raw = hit_dict.get("dbxref") or []
     dbxref = [DBXRefSchema(**item) for item in dbxref_raw if isinstance(item, dict)]
 

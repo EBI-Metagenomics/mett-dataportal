@@ -69,12 +69,23 @@ export class GFFParser {
     return features;
   }
 
+  private decodeGffValue(value: string): string {
+    if (value.indexOf('%') === -1) {
+      return value;
+    }
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+
   private parseAttributes(attrString: string): Record<string, string> {
     const attributes: Record<string, string> = {};
     for (const pair of attrString.split(';')) {
       const [key, ...valueParts] = pair.split('=');
       if (key && valueParts.length > 0) {
-        attributes[key.trim()] = valueParts.join('=').trim();
+        attributes[key.trim()] = this.decodeGffValue(valueParts.join('=').trim());
       }
     }
     return attributes;

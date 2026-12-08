@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "02b65722-11f4-4672-8d0e-ad5e2d32a69d",
     "name": "METT-DataPortal",
-    "description": "METT Data Portal REST API.\n\n**Auth:** collection-level Bearer `{{bearer-token-current}}` (set in the Postman environment).\n\n**Host:** `{{mett-current}}` from the environment (local / dev / prod).\n\n**Fixtures:** each top-level folder starts with an `00-Init-set-…-fixtures` request. Run that request first for the folder you are exercising; it writes collection variables from the `fixtures` object in its Pre-request Script. Edit values there when fixtures change.\n\nRun **CoreAPIs / Releases / List-Releases** after CoreAPIs init when exercising X-METT-Release scenarios; it stores `resolved_release_version`.\n\n**Annotation comparison:** folder `Annotation comparison / BU vs BF` compares BU_ATCC8492 gene fixtures (dnaA, rpsR, AMR, defense) against BF_NCTC9343 orthologs (run `00-Init-set-Annotation-comparison-fixtures` first).\n\n**Visibility / Admin:** species and strains use an `enabled` flag in Elasticsearch. After changing enablement via ingest, call **CoreAPIs / Admin / Cache-Rebuild-Visibility-Registries** (admin JWT) to reload in-memory registries. Disabled species (fixture `species_acronym_disabled`, default BF) must not appear in species, type-strain, genome, or gene search results.\n\n**PyHMMER:** run `PyHmmer / Catalog`, then `PyHmmer / 01 Smoke — BU and PV`. Other folders under PyHmmer are separate scenarios. `{{mett-current}}` selects local or production.\n\n**GFF ingest BU_2243B:** folder `GFF ingest BU_2243B` checks the new mettannotator GFF for this isolate. Free-text fields must come back decoded (`7,8-dihydroneopterin`, `144.5%`), not as `%2C` or `%25`.",
+    "description": "METT Data Portal REST API.\n\n**Auth:** collection-level Bearer `{{bearer-token-current}}` (set in the Postman environment).\n\n**Host:** `{{mett-current}}` from the environment (local / dev / prod).\n\n**Fixtures:** each top-level folder starts with an `00-Init-set-…-fixtures` request. Run that request first for the folder you are exercising; it writes collection variables from the `fixtures` object in its Pre-request Script. Edit values there when fixtures change.\n\nRun **CoreAPIs / Releases / List-Releases** after CoreAPIs init when exercising X-METT-Release scenarios; it stores `resolved_release_version`.\n\n**Visibility / Admin:** species and strains use an `enabled` flag in Elasticsearch. After changing enablement via ingest, call **CoreAPIs / Admin / Cache-Rebuild-Visibility-Registries** (admin JWT) to reload in-memory registries. Disabled species (fixture `species_acronym_disabled`, default BF) must not appear in species, type-strain, genome, or gene search results.\n\n**PyHMMER:** run `PyHmmer / Catalog`, then `PyHmmer / 01 Smoke — BU and PV`. Other folders under PyHmmer are separate scenarios. `{{mett-current}}` selects local or production.\n\n**Extended collection:** Annotation comparison and CoreAPIs / GFF ingest / BU_2243B are in `METT-DataPortal-Extended.postman_collection.json`.\n\n**GFF ingest smoke:** `CoreAPIs / GFF ingest / BU_2243B` checks gene count, dnaA coordinates, decoded `%2C` commas, dbCAN, and the AMR symbol. The full new-GFF set remains in the extended collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "19420352"
   },
@@ -4544,6 +4544,413 @@
               "response": []
             }
           ]
+        },
+        {
+          "name": "GFF ingest",
+          "item": [
+            {
+              "name": "BU_2243B",
+              "item": [
+                {
+                  "name": "01-Gene-count-matches-CDS",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "function encodedHits(value, path, found) {",
+                          "    if (typeof value === \"string\") {",
+                          "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1) {",
+                          "            found.push(path + \" = \" + value);",
+                          "        }",
+                          "        return;",
+                          "    }",
+                          "    if (Array.isArray(value)) {",
+                          "        value.forEach(function (item, i) {",
+                          "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                          "        });",
+                          "        return;",
+                          "    }",
+                          "    if (value && typeof value === \"object\") {",
+                          "        Object.keys(value).forEach(function (key) {",
+                          "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                          "        });",
+                          "    }",
+                          "}",
+                          "",
+                          "function assertDecoded(gene) {",
+                          "    const found = [];",
+                          "    encodedHits(gene, \"gene\", found);",
+                          "    pm.expect(found, \"GFF percent-escapes still in the response:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                          "}",
+                          "",
+                          "pm.test(\"Status code is 200\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});",
+                          "",
+                          "pm.test(\"BU_2243B has one gene row per CDS\", function () {",
+                          "    pm.expect(pm.response.json().pagination.total_results).to.eql(3682);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{mett-current}}/api/genomes/BU_2243B/genes?page=1&per_page=1",
+                      "host": [
+                        "{{mett-current}}"
+                      ],
+                      "path": [
+                        "api",
+                        "genomes",
+                        "BU_2243B",
+                        "genes"
+                      ],
+                      "query": [
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "per_page",
+                          "value": "1"
+                        }
+                      ]
+                    },
+                    "description": "Smoke check that BU_2243B gene ingest still has one row per protein CDS."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "02-dnaA-coordinates-and-ids",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "function encodedHits(value, path, found) {",
+                          "    if (typeof value === \"string\") {",
+                          "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1) {",
+                          "            found.push(path + \" = \" + value);",
+                          "        }",
+                          "        return;",
+                          "    }",
+                          "    if (Array.isArray(value)) {",
+                          "        value.forEach(function (item, i) {",
+                          "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                          "        });",
+                          "        return;",
+                          "    }",
+                          "    if (value && typeof value === \"object\") {",
+                          "        Object.keys(value).forEach(function (key) {",
+                          "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                          "        });",
+                          "    }",
+                          "}",
+                          "",
+                          "function assertDecoded(gene) {",
+                          "    const found = [];",
+                          "    encodedHits(gene, \"gene\", found);",
+                          "    pm.expect(found, \"GFF percent-escapes still in the response:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                          "}",
+                          "",
+                          "pm.test(\"Status code is 200\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});",
+                          "",
+                          "const gene = pm.response.json().data;",
+                          "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                          "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_dnaa\"));",
+                          "    pm.expect(gene.isolate_name).to.eql(\"BU_2243B\");",
+                          "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                          "});",
+                          "",
+                          "pm.test(\"dnaA coordinates and identifier lists match the GFF\", function () {",
+                          "    pm.expect(gene.seq_id).to.eql(\"contig_1\");",
+                          "    pm.expect(gene.start_position).to.eql(1);",
+                          "    pm.expect(gene.end_position).to.eql(1386);",
+                          "    pm.expect(gene.gene_name).to.eql(\"dnaA\");",
+                          "    pm.expect(gene.pfam).to.include(\"PF00308\");",
+                          "    pm.expect(gene.kegg).to.include(\"ko:K02313\");",
+                          "    pm.expect(gene.interpro).to.include(\"IPR001957\");",
+                          "    pm.expect(gene.cog_funcats).to.include(\"L\");",
+                          "});",
+                          "",
+                          "pm.test(\"dnaA payload has no GFF percent-escapes\", function () {",
+                          "    assertDecoded(gene);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{mett-current}}/api/genes/{{gff2243_dnaa}}",
+                      "host": [
+                        "{{mett-current}}"
+                      ],
+                      "path": [
+                        "api",
+                        "genes",
+                        "{{gff2243_dnaa}}"
+                      ]
+                    },
+                    "description": "dnaA coordinates and identifier lists. Fails if percent-escapes leak into the gene payload."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "03-Encoded-comma-is-decoded",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "function encodedHits(value, path, found) {",
+                          "    if (typeof value === \"string\") {",
+                          "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1) {",
+                          "            found.push(path + \" = \" + value);",
+                          "        }",
+                          "        return;",
+                          "    }",
+                          "    if (Array.isArray(value)) {",
+                          "        value.forEach(function (item, i) {",
+                          "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                          "        });",
+                          "        return;",
+                          "    }",
+                          "    if (value && typeof value === \"object\") {",
+                          "        Object.keys(value).forEach(function (key) {",
+                          "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                          "        });",
+                          "    }",
+                          "}",
+                          "",
+                          "function assertDecoded(gene) {",
+                          "    const found = [];",
+                          "    encodedHits(gene, \"gene\", found);",
+                          "    pm.expect(found, \"GFF percent-escapes still in the response:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                          "}",
+                          "",
+                          "pm.test(\"Status code is 200\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});",
+                          "",
+                          "const gene = pm.response.json().data;",
+                          "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                          "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_cpda\"));",
+                          "    pm.expect(gene.isolate_name).to.eql(\"BU_2243B\");",
+                          "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                          "});",
+                          "",
+                          "pm.test(\"Product displays 3',5' instead of 3'%2C5'\", function () {",
+                          "    pm.expect(gene.product).to.eql(\"3',5'-cyclic adenosine monophosphate phosphodiesterase CpdA\");",
+                          "});",
+                          "",
+                          "pm.test(\"Gene payload has no GFF percent-escapes\", function () {",
+                          "    assertDecoded(gene);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{mett-current}}/api/genes/{{gff2243_cpda}}",
+                      "host": [
+                        "{{mett-current}}"
+                      ],
+                      "path": [
+                        "api",
+                        "genes",
+                        "{{gff2243_cpda}}"
+                      ]
+                    },
+                    "description": "This product is stored in the GFF as 3'%2C5'. The API must return a comma. Removing the percent-decoder fails this request."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "04-dbCAN-family-present",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "function encodedHits(value, path, found) {",
+                          "    if (typeof value === \"string\") {",
+                          "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1) {",
+                          "            found.push(path + \" = \" + value);",
+                          "        }",
+                          "        return;",
+                          "    }",
+                          "    if (Array.isArray(value)) {",
+                          "        value.forEach(function (item, i) {",
+                          "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                          "        });",
+                          "        return;",
+                          "    }",
+                          "    if (value && typeof value === \"object\") {",
+                          "        Object.keys(value).forEach(function (key) {",
+                          "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                          "        });",
+                          "    }",
+                          "}",
+                          "",
+                          "function assertDecoded(gene) {",
+                          "    const found = [];",
+                          "    encodedHits(gene, \"gene\", found);",
+                          "    pm.expect(found, \"GFF percent-escapes still in the response:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                          "}",
+                          "",
+                          "pm.test(\"Status code is 200\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});",
+                          "",
+                          "const gene = pm.response.json().data;",
+                          "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                          "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_dbcan\"));",
+                          "    pm.expect(gene.isolate_name).to.eql(\"BU_2243B\");",
+                          "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                          "});",
+                          "",
+                          "pm.test(\"dbCAN type and family are populated\", function () {",
+                          "    pm.expect(gene.dbcan, \"dbcan block missing\").to.be.an(\"object\");",
+                          "    pm.expect(gene.dbcan.prot_type).to.eql(\"CAZyme\");",
+                          "    pm.expect(gene.dbcan.prot_family).to.include(\"GH77_e22\");",
+                          "    pm.expect(gene.dbcan.prot_family).to.include(\"CBM20_e2\");",
+                          "});",
+                          "",
+                          "pm.test(\"Gene payload has no GFF percent-escapes\", function () {",
+                          "    assertDecoded(gene);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{mett-current}}/api/genes/{{gff2243_dbcan}}",
+                      "host": [
+                        "{{mett-current}}"
+                      ],
+                      "path": [
+                        "api",
+                        "genes",
+                        "{{gff2243_dbcan}}"
+                      ]
+                    },
+                    "description": "dbCAN family tokens for the 4-alpha-glucanotransferase must still be returned."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "05-AMR-symbol-present",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "function encodedHits(value, path, found) {",
+                          "    if (typeof value === \"string\") {",
+                          "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1) {",
+                          "            found.push(path + \" = \" + value);",
+                          "        }",
+                          "        return;",
+                          "    }",
+                          "    if (Array.isArray(value)) {",
+                          "        value.forEach(function (item, i) {",
+                          "            encodedHits(item, path + \"[\" + i + \"]\", found);",
+                          "        });",
+                          "        return;",
+                          "    }",
+                          "    if (value && typeof value === \"object\") {",
+                          "        Object.keys(value).forEach(function (key) {",
+                          "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
+                          "        });",
+                          "    }",
+                          "}",
+                          "",
+                          "function assertDecoded(gene) {",
+                          "    const found = [];",
+                          "    encodedHits(gene, \"gene\", found);",
+                          "    pm.expect(found, \"GFF percent-escapes still in the response:\\n\" + found.join(\"\\n\")).to.eql([]);",
+                          "}",
+                          "",
+                          "pm.test(\"Status code is 200\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});",
+                          "",
+                          "const gene = pm.response.json().data;",
+                          "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
+                          "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_amr\"));",
+                          "    pm.expect(gene.isolate_name).to.eql(\"BU_2243B\");",
+                          "    pm.expect(gene.feature_type).to.eql(\"gene\");",
+                          "});",
+                          "",
+                          "pm.test(\"AMR symbol and drug class are populated\", function () {",
+                          "    pm.expect(gene.has_amr_info).to.eql(true);",
+                          "    pm.expect(gene.amr).to.be.an(\"array\").and.to.have.lengthOf.at.least(1);",
+                          "    pm.expect(gene.amr[0].gene_symbol).to.eql(\"tet(Q)\");",
+                          "    pm.expect(gene.amr[0].drug_class).to.eql(\"TETRACYCLINE\");",
+                          "    pm.expect(gene.amr[0].gene_symbol).to.not.include(\"%\");",
+                          "});",
+                          "",
+                          "pm.test(\"Gene payload has no GFF percent-escapes\", function () {",
+                          "    assertDecoded(gene);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{mett-current}}/api/genes/{{gff2243_amr}}",
+                      "host": [
+                        "{{mett-current}}"
+                      ],
+                      "path": [
+                        "api",
+                        "genes",
+                        "{{gff2243_amr}}"
+                      ]
+                    },
+                    "description": "tet(Q) must come back on amr[].gene_symbol."
+                  },
+                  "response": []
+                }
+              ],
+              "description": "Smoke checks for BU_2243B annotation ingest. 03 fails if GFF `%2C` / `%25` values are returned encoded.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const fixtures = {\n    gff2243_dnaa: \"BU_2243B_00001\",\n    gff2243_cpda: \"BU_2243B_00065\",\n    gff2243_dbcan: \"BU_2243B_00004\",\n    gff2243_amr: \"BU_2243B_00685\"\n};\n\nObject.entries(fixtures).forEach(([key, value]) => {\n    pm.collectionVariables.set(key, value);\n});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "BU_2243B checks that run with CoreAPIs. Covers gene count, dnaA coordinates, decoded `%2C` commas, dbCAN families, and the AMR symbol. The longer new-GFF set stays in METT-DataPortal-Extended under CoreAPIs / GFF ingest / BU_2243B."
         }
       ],
       "event": [
@@ -4562,1957 +4969,6 @@
             "type": "text/javascript",
             "exec": [
               "const expected = [\"contig_id\", \"gene_query\", \"genome_search_query_pv\", \"isolate_name\", \"isolate_name_alt\", \"isolate_name_bu_2243b\", \"isolate_name_bu_3537\", \"isolate_name_bu_61\", \"isolate_name_pv\", \"isolate_name_pv_h4\", \"isolate_name_unknown\", \"isolates_bu_autocomplete\", \"isolates_bu_sample\", \"isolates_bu_short\", \"locus_tag\", \"locus_tag_pv\", \"locus_tag_pv_alt\", \"locus_tag_unknown\", \"release_token\", \"release_version\", \"resolved_release_version\", \"species_acronym\", \"species_acronym_lower\", \"species_acronym_disabled\", \"species_acronym_pv\", \"isolate_name_disabled_species\", \"type_strains\", \"uniprot_id\"];\npm.test(\"Folder fixtures are set on the collection\", function () {\n    expected.forEach(function (key) {\n        const v = pm.collectionVariables.get(key);\n        pm.expect(v, key + \" should be set\").to.not.be.undefined;\n        pm.expect(v, key + \" should not be null\").to.not.eql(null);\n    });\n});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Annotation comparison",
-      "item": [
-        {
-          "name": "BU vs BF",
-          "item": [
-            {
-              "name": "00 Anchors",
-              "item": [
-                {
-                  "name": "Genomes-by-isolate-names-BU-and-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const data = pm.response.json().data;",
-                          "const rows = Array.isArray(data) ? data : (data && data.results) || [];",
-                          "const names = rows.map(function (g) { return g.isolate_name; });",
-                          "console.log(\"[anchors] returned isolates:\", names.join(\", \"));",
-                          "pm.test(\"Response includes at least the BU type strain\", function () {",
-                          "    pm.expect(names).to.include(pm.collectionVariables.get(\"isolate_name\"));",
-                          "});",
-                          "if (names.indexOf(pm.collectionVariables.get(\"isolate_name_bf\")) === -1) {",
-                          "    console.warn(\"[anchors] BF_NCTC9343 not returned — 20hm genome may not be indexed yet\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genomes/by-isolate-names?isolates={{isolates_bu_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genomes",
-                        "by-isolate-names"
-                      ],
-                      "query": [
-                        {
-                          "key": "isolates",
-                          "value": "{{isolates_bu_bf}}"
-                        }
-                      ]
-                    },
-                    "description": "Load BU_ATCC8492 and BF_NCTC9343 genome payloads together. Useful to confirm both isolates are indexed before gene comparisons."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Genome-BF-type-strain",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const code = pm.response.code;",
-                          "if (code === 404) {",
-                          "    console.warn(\"[anchors] BF genome 404 — not indexed yet\");",
-                          "    pm.test(\"BF genome absent (expected until 20hm ingest)\", function () {",
-                          "        pm.expect(code).to.eql(404);",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "    const genome = pm.response.json().data;",
-                          "    pm.test(\"BF isolate_name matches fixture\", function () {",
-                          "        pm.expect(genome.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bf\"));",
-                          "    });",
-                          "    if (genome.annotation) {",
-                          "        console.log(\"[anchors] BF annotation provenance:\", JSON.stringify(genome.annotation));",
-                          "    } else {",
-                          "        console.warn(\"[anchors] BF genome has no annotation provenance object\");",
-                          "    }",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genomes/{{isolate_name_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genomes",
-                        "{{isolate_name_bf}}"
-                      ]
-                    },
-                    "description": "Single-genome fetch for the 20hm Bacteroides fragilis type strain."
-                  },
-                  "response": []
-                }
-              ]
-            },
-            {
-              "name": "01 Core-dnaA",
-              "item": [
-                {
-                  "name": "01-BU-gene-detail",
-                  "event": [
-                    {
-                      "listen": "prerequest",
-                      "script": {
-                        "exec": [
-                          "pm.collectionVariables.set(\"cmp_expected_locus\", pm.collectionVariables.get(\"locus_tag_cmp_dnaa\"));"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    },
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const gene = pm.response.json().data;",
-                          "const expected = pm.collectionVariables.get(\"cmp_expected_locus\");",
-                          "pm.test(\"BU locus matches fixture\", function () {",
-                          "    pm.expect(gene.locus_tag).to.eql(expected);",
-                          "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name\"));",
-                          "});",
-                          "",
-                          "const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "const present = [];",
-                          "const missing = [];",
-                          "fields.forEach(function (f) {",
-                          "    const v = gene[f];",
-                          "    const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "        || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "    if (empty) { missing.push(f); } else { present.push(f); }",
-                          "});",
-                          "console.log(\"[BU annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "console.log(\"[BU annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "pm.collectionVariables.set(\"cmp_bu_present_fields\", present.join(\",\"));",
-                          "pm.collectionVariables.set(\"cmp_bu_missing_fields\", missing.join(\",\"));",
-                          "",
-                          "pm.test(\"dnaA core annotations are populated on BU\", function () {",
-                          "    pm.expect(gene.gene_name || (gene.unifire && gene.unifire.gene_name)).to.be.ok;",
-                          "    pm.expect(gene.pfam && gene.pfam.length).to.be.above(0);",
-                          "    pm.expect(gene.interpro && gene.interpro.length).to.be.above(0);",
-                          "    pm.expect(gene.cog_id && gene.cog_id.length).to.be.above(0);",
-                          "    pm.expect(gene.uniprot_id).to.be.ok;",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_dnaa}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_dnaa}}"
-                      ]
-                    },
-                    "description": "Gold BU type-strain gene detail for fixture `{{locus_tag_cmp_dnaa}}`. Logs which annotation layers are present vs empty."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "02-Orthologs-to-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const payload = pm.response.json().data;",
-                          "const bf = pm.collectionVariables.get(\"species_acronym_bf\");",
-                          "const isolateBf = pm.collectionVariables.get(\"isolate_name_bf\");",
-                          "const orthologs = (payload && payload.orthologs) || [];",
-                          "const hit = orthologs.find(function (o) {",
-                          "    return (o.species_acronym === bf) || (o.isolate === isolateBf)",
-                          "        || (o.locus_tag && String(o.locus_tag).startsWith(isolateBf + \"_\"));",
-                          "});",
-                          "",
-                          "pm.test(\"Ortholog payload lists results (BF may be empty until 20hm is indexed)\", function () {",
-                          "    pm.expect(payload).to.be.an(\"object\");",
-                          "    pm.expect(payload).to.have.property(\"orthologs\");",
-                          "});",
-                          "",
-                          "if (hit) {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", hit.locus_tag);",
-                          "    console.log(\"[BF ortholog] resolved:\", hit.locus_tag, hit.gene_name || \"\", hit.product || \"\");",
-                          "} else {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", \"\");",
-                          "    console.warn(\"[BF ortholog] no hit for\", pm.collectionVariables.get(\"cmp_expected_locus\"),",
-                          "        \"→ species\", bf, \"/ isolate\", isolateBf, \"(total_count=\", payload.total_count, \")\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_dnaa}}/orthologs?species_acronym={{species_acronym_bf}}&one_to_one_only=false&cross_species_only=true",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_dnaa}}",
-                        "orthologs"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym_bf}}"
-                        },
-                        {
-                          "key": "one_to_one_only",
-                          "value": "false"
-                        },
-                        {
-                          "key": "cross_species_only",
-                          "value": "true"
-                        }
-                      ]
-                    },
-                    "description": "Resolve BF ortholog(s) for the BU fixture and store `locus_tag_bf` when a hit is found."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "03-BF-gene-detail-gap-checklist",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const bfLocus = pm.collectionVariables.get(\"locus_tag_bf\");",
-                          "if (!bfLocus) {",
-                          "    console.warn(\"[BF gene] skipped — run Orthologs-to-BF first and ensure BF is indexed\");",
-                          "    pm.test(\"BF locus was resolved by prior ortholog request\", function () {",
-                          "        pm.expect.fail(\"locus_tag_bf is empty; resolve orthologs to BF first\");",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "",
-                          "    const gene = pm.response.json().data;",
-                          "    pm.test(\"BF locus matches resolved ortholog\", function () {",
-                          "        pm.expect(gene.locus_tag).to.eql(bfLocus);",
-                          "    });",
-                          "",
-                          "    const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "    const present = [];",
-                          "    const missing = [];",
-                          "    fields.forEach(function (f) {",
-                          "        const v = gene[f];",
-                          "        const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "            || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "        if (empty) { missing.push(f); } else { present.push(f); }",
-                          "    });",
-                          "    console.log(\"[BF annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "    console.log(\"[BF annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "",
-                          "    const buPresent = (pm.collectionVariables.get(\"cmp_bu_present_fields\") || \"\").split(\",\").filter(Boolean);",
-                          "    const gaps = buPresent.filter(function (f) { return missing.indexOf(f) !== -1; });",
-                          "    console.log(\"[gap vs BU] fields present on BU but missing on BF:\", gaps.join(\", \") || \"(none)\");",
-                          "    pm.collectionVariables.set(\"cmp_bf_present_fields\", present.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_bf_missing_fields\", missing.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_gaps_vs_bu\", gaps.join(\",\"));",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_bf}}"
-                      ]
-                    },
-                    "description": "Fetch the resolved BF ortholog and log annotation gaps relative to the BU fields recorded by 01-BU-gene-detail. Requires 02-Orthologs-to-BF first."
-                  },
-                  "response": []
-                }
-              ]
-            },
-            {
-              "name": "02 Essential-rpsR",
-              "item": [
-                {
-                  "name": "01-BU-gene-detail",
-                  "event": [
-                    {
-                      "listen": "prerequest",
-                      "script": {
-                        "exec": [
-                          "pm.collectionVariables.set(\"cmp_expected_locus\", pm.collectionVariables.get(\"locus_tag_cmp_rpsr\"));"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    },
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const gene = pm.response.json().data;",
-                          "const expected = pm.collectionVariables.get(\"cmp_expected_locus\");",
-                          "pm.test(\"BU locus matches fixture\", function () {",
-                          "    pm.expect(gene.locus_tag).to.eql(expected);",
-                          "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name\"));",
-                          "});",
-                          "",
-                          "const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "const present = [];",
-                          "const missing = [];",
-                          "fields.forEach(function (f) {",
-                          "    const v = gene[f];",
-                          "    const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "        || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "    if (empty) { missing.push(f); } else { present.push(f); }",
-                          "});",
-                          "console.log(\"[BU annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "console.log(\"[BU annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "pm.collectionVariables.set(\"cmp_bu_present_fields\", present.join(\",\"));",
-                          "pm.collectionVariables.set(\"cmp_bu_missing_fields\", missing.join(\",\"));",
-                          "",
-                          "pm.test(\"rpsR has ribosomal COG/Pfam on BU\", function () {",
-                          "    pm.expect(gene.pfam && gene.pfam.length).to.be.above(0);",
-                          "    pm.expect(gene.cog_funcats && gene.cog_funcats.length).to.be.above(0);",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_rpsr}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_rpsr}}"
-                      ]
-                    },
-                    "description": "Gold BU type-strain gene detail for fixture `{{locus_tag_cmp_rpsr}}`. Logs which annotation layers are present vs empty."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "02-Orthologs-to-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const payload = pm.response.json().data;",
-                          "const bf = pm.collectionVariables.get(\"species_acronym_bf\");",
-                          "const isolateBf = pm.collectionVariables.get(\"isolate_name_bf\");",
-                          "const orthologs = (payload && payload.orthologs) || [];",
-                          "const hit = orthologs.find(function (o) {",
-                          "    return (o.species_acronym === bf) || (o.isolate === isolateBf)",
-                          "        || (o.locus_tag && String(o.locus_tag).startsWith(isolateBf + \"_\"));",
-                          "});",
-                          "",
-                          "pm.test(\"Ortholog payload lists results (BF may be empty until 20hm is indexed)\", function () {",
-                          "    pm.expect(payload).to.be.an(\"object\");",
-                          "    pm.expect(payload).to.have.property(\"orthologs\");",
-                          "});",
-                          "",
-                          "if (hit) {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", hit.locus_tag);",
-                          "    console.log(\"[BF ortholog] resolved:\", hit.locus_tag, hit.gene_name || \"\", hit.product || \"\");",
-                          "} else {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", \"\");",
-                          "    console.warn(\"[BF ortholog] no hit for\", pm.collectionVariables.get(\"cmp_expected_locus\"),",
-                          "        \"→ species\", bf, \"/ isolate\", isolateBf, \"(total_count=\", payload.total_count, \")\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_rpsr}}/orthologs?species_acronym={{species_acronym_bf}}&one_to_one_only=false&cross_species_only=true",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_rpsr}}",
-                        "orthologs"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym_bf}}"
-                        },
-                        {
-                          "key": "one_to_one_only",
-                          "value": "false"
-                        },
-                        {
-                          "key": "cross_species_only",
-                          "value": "true"
-                        }
-                      ]
-                    },
-                    "description": "Resolve BF ortholog(s) for the BU fixture and store `locus_tag_bf` when a hit is found."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "03-BF-gene-detail-gap-checklist",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const bfLocus = pm.collectionVariables.get(\"locus_tag_bf\");",
-                          "if (!bfLocus) {",
-                          "    console.warn(\"[BF gene] skipped — run Orthologs-to-BF first and ensure BF is indexed\");",
-                          "    pm.test(\"BF locus was resolved by prior ortholog request\", function () {",
-                          "        pm.expect.fail(\"locus_tag_bf is empty; resolve orthologs to BF first\");",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "",
-                          "    const gene = pm.response.json().data;",
-                          "    pm.test(\"BF locus matches resolved ortholog\", function () {",
-                          "        pm.expect(gene.locus_tag).to.eql(bfLocus);",
-                          "    });",
-                          "",
-                          "    const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "    const present = [];",
-                          "    const missing = [];",
-                          "    fields.forEach(function (f) {",
-                          "        const v = gene[f];",
-                          "        const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "            || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "        if (empty) { missing.push(f); } else { present.push(f); }",
-                          "    });",
-                          "    console.log(\"[BF annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "    console.log(\"[BF annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "",
-                          "    const buPresent = (pm.collectionVariables.get(\"cmp_bu_present_fields\") || \"\").split(\",\").filter(Boolean);",
-                          "    const gaps = buPresent.filter(function (f) { return missing.indexOf(f) !== -1; });",
-                          "    console.log(\"[gap vs BU] fields present on BU but missing on BF:\", gaps.join(\", \") || \"(none)\");",
-                          "    pm.collectionVariables.set(\"cmp_bf_present_fields\", present.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_bf_missing_fields\", missing.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_gaps_vs_bu\", gaps.join(\",\"));",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_bf}}"
-                      ]
-                    },
-                    "description": "Fetch the resolved BF ortholog and log annotation gaps relative to the BU fields recorded by 01-BU-gene-detail. Requires 02-Orthologs-to-BF first."
-                  },
-                  "response": []
-                }
-              ]
-            },
-            {
-              "name": "03 AMR-per1-cblA",
-              "item": [
-                {
-                  "name": "01-BU-gene-detail",
-                  "event": [
-                    {
-                      "listen": "prerequest",
-                      "script": {
-                        "exec": [
-                          "pm.collectionVariables.set(\"cmp_expected_locus\", pm.collectionVariables.get(\"locus_tag_cmp_amr\"));"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    },
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const gene = pm.response.json().data;",
-                          "const expected = pm.collectionVariables.get(\"cmp_expected_locus\");",
-                          "pm.test(\"BU locus matches fixture\", function () {",
-                          "    pm.expect(gene.locus_tag).to.eql(expected);",
-                          "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name\"));",
-                          "});",
-                          "",
-                          "const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "const present = [];",
-                          "const missing = [];",
-                          "fields.forEach(function (f) {",
-                          "    const v = gene[f];",
-                          "    const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "        || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "    if (empty) { missing.push(f); } else { present.push(f); }",
-                          "});",
-                          "console.log(\"[BU annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "console.log(\"[BU annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "pm.collectionVariables.set(\"cmp_bu_present_fields\", present.join(\",\"));",
-                          "pm.collectionVariables.set(\"cmp_bu_missing_fields\", missing.join(\",\"));",
-                          "",
-                          "pm.test(\"AMR fixture has_amr_info and nested amr on BU\", function () {",
-                          "    pm.expect(gene.has_amr_info).to.eql(true);",
-                          "    pm.expect(gene.amr && gene.amr.length).to.be.above(0);",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_amr}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_amr}}"
-                      ]
-                    },
-                    "description": "Gold BU type-strain gene detail for fixture `{{locus_tag_cmp_amr}}`. Logs which annotation layers are present vs empty."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "02-Orthologs-to-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const payload = pm.response.json().data;",
-                          "const bf = pm.collectionVariables.get(\"species_acronym_bf\");",
-                          "const isolateBf = pm.collectionVariables.get(\"isolate_name_bf\");",
-                          "const orthologs = (payload && payload.orthologs) || [];",
-                          "const hit = orthologs.find(function (o) {",
-                          "    return (o.species_acronym === bf) || (o.isolate === isolateBf)",
-                          "        || (o.locus_tag && String(o.locus_tag).startsWith(isolateBf + \"_\"));",
-                          "});",
-                          "",
-                          "pm.test(\"Ortholog payload lists results (BF may be empty until 20hm is indexed)\", function () {",
-                          "    pm.expect(payload).to.be.an(\"object\");",
-                          "    pm.expect(payload).to.have.property(\"orthologs\");",
-                          "});",
-                          "",
-                          "if (hit) {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", hit.locus_tag);",
-                          "    console.log(\"[BF ortholog] resolved:\", hit.locus_tag, hit.gene_name || \"\", hit.product || \"\");",
-                          "} else {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", \"\");",
-                          "    console.warn(\"[BF ortholog] no hit for\", pm.collectionVariables.get(\"cmp_expected_locus\"),",
-                          "        \"→ species\", bf, \"/ isolate\", isolateBf, \"(total_count=\", payload.total_count, \")\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_amr}}/orthologs?species_acronym={{species_acronym_bf}}&one_to_one_only=false&cross_species_only=true",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_amr}}",
-                        "orthologs"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym_bf}}"
-                        },
-                        {
-                          "key": "one_to_one_only",
-                          "value": "false"
-                        },
-                        {
-                          "key": "cross_species_only",
-                          "value": "true"
-                        }
-                      ]
-                    },
-                    "description": "Resolve BF ortholog(s) for the BU fixture and store `locus_tag_bf` when a hit is found."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "03-BF-gene-detail-gap-checklist",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const bfLocus = pm.collectionVariables.get(\"locus_tag_bf\");",
-                          "if (!bfLocus) {",
-                          "    console.warn(\"[BF gene] skipped — run Orthologs-to-BF first and ensure BF is indexed\");",
-                          "    pm.test(\"BF locus was resolved by prior ortholog request\", function () {",
-                          "        pm.expect.fail(\"locus_tag_bf is empty; resolve orthologs to BF first\");",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "",
-                          "    const gene = pm.response.json().data;",
-                          "    pm.test(\"BF locus matches resolved ortholog\", function () {",
-                          "        pm.expect(gene.locus_tag).to.eql(bfLocus);",
-                          "    });",
-                          "",
-                          "    const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "    const present = [];",
-                          "    const missing = [];",
-                          "    fields.forEach(function (f) {",
-                          "        const v = gene[f];",
-                          "        const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "            || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "        if (empty) { missing.push(f); } else { present.push(f); }",
-                          "    });",
-                          "    console.log(\"[BF annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "    console.log(\"[BF annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "",
-                          "    const buPresent = (pm.collectionVariables.get(\"cmp_bu_present_fields\") || \"\").split(\",\").filter(Boolean);",
-                          "    const gaps = buPresent.filter(function (f) { return missing.indexOf(f) !== -1; });",
-                          "    console.log(\"[gap vs BU] fields present on BU but missing on BF:\", gaps.join(\", \") || \"(none)\");",
-                          "    pm.collectionVariables.set(\"cmp_bf_present_fields\", present.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_bf_missing_fields\", missing.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_gaps_vs_bu\", gaps.join(\",\"));",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_bf}}"
-                      ]
-                    },
-                    "description": "Fetch the resolved BF ortholog and log annotation gaps relative to the BU fields recorded by 01-BU-gene-detail. Requires 02-Orthologs-to-BF first."
-                  },
-                  "response": []
-                }
-              ]
-            },
-            {
-              "name": "04 Defense-RnlAB",
-              "item": [
-                {
-                  "name": "01-BU-gene-detail",
-                  "event": [
-                    {
-                      "listen": "prerequest",
-                      "script": {
-                        "exec": [
-                          "pm.collectionVariables.set(\"cmp_expected_locus\", pm.collectionVariables.get(\"locus_tag_cmp_defense\"));"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    },
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const gene = pm.response.json().data;",
-                          "const expected = pm.collectionVariables.get(\"cmp_expected_locus\");",
-                          "pm.test(\"BU locus matches fixture\", function () {",
-                          "    pm.expect(gene.locus_tag).to.eql(expected);",
-                          "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name\"));",
-                          "});",
-                          "",
-                          "const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "const present = [];",
-                          "const missing = [];",
-                          "fields.forEach(function (f) {",
-                          "    const v = gene[f];",
-                          "    const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "        || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "    if (empty) { missing.push(f); } else { present.push(f); }",
-                          "});",
-                          "console.log(\"[BU annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "console.log(\"[BU annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "pm.collectionVariables.set(\"cmp_bu_present_fields\", present.join(\",\"));",
-                          "pm.collectionVariables.set(\"cmp_bu_missing_fields\", missing.join(\",\"));",
-                          "",
-                          "pm.test(\"Defense fixture exposes defense and/or mobilome on BU\", function () {",
-                          "    const hasDefense = gene.defense && ((Array.isArray(gene.defense) && gene.defense.length) || Object.keys(gene.defense).length);",
-                          "    const hasMobilome = gene.mobilome && ((Array.isArray(gene.mobilome) && gene.mobilome.length) || Object.keys(gene.mobilome).length);",
-                          "    pm.expect(Boolean(hasDefense || hasMobilome)).to.eql(true);",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_defense}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_defense}}"
-                      ]
-                    },
-                    "description": "Gold BU type-strain gene detail for fixture `{{locus_tag_cmp_defense}}`. Logs which annotation layers are present vs empty."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "02-Orthologs-to-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "",
-                          "const payload = pm.response.json().data;",
-                          "const bf = pm.collectionVariables.get(\"species_acronym_bf\");",
-                          "const isolateBf = pm.collectionVariables.get(\"isolate_name_bf\");",
-                          "const orthologs = (payload && payload.orthologs) || [];",
-                          "const hit = orthologs.find(function (o) {",
-                          "    return (o.species_acronym === bf) || (o.isolate === isolateBf)",
-                          "        || (o.locus_tag && String(o.locus_tag).startsWith(isolateBf + \"_\"));",
-                          "});",
-                          "",
-                          "pm.test(\"Ortholog payload lists results (BF may be empty until 20hm is indexed)\", function () {",
-                          "    pm.expect(payload).to.be.an(\"object\");",
-                          "    pm.expect(payload).to.have.property(\"orthologs\");",
-                          "});",
-                          "",
-                          "if (hit) {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", hit.locus_tag);",
-                          "    console.log(\"[BF ortholog] resolved:\", hit.locus_tag, hit.gene_name || \"\", hit.product || \"\");",
-                          "} else {",
-                          "    pm.collectionVariables.set(\"locus_tag_bf\", \"\");",
-                          "    console.warn(\"[BF ortholog] no hit for\", pm.collectionVariables.get(\"cmp_expected_locus\"),",
-                          "        \"→ species\", bf, \"/ isolate\", isolateBf, \"(total_count=\", payload.total_count, \")\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_cmp_defense}}/orthologs?species_acronym={{species_acronym_bf}}&one_to_one_only=false&cross_species_only=true",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_cmp_defense}}",
-                        "orthologs"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym_bf}}"
-                        },
-                        {
-                          "key": "one_to_one_only",
-                          "value": "false"
-                        },
-                        {
-                          "key": "cross_species_only",
-                          "value": "true"
-                        }
-                      ]
-                    },
-                    "description": "Resolve BF ortholog(s) for the BU fixture and store `locus_tag_bf` when a hit is found."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "03-BF-gene-detail-gap-checklist",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const bfLocus = pm.collectionVariables.get(\"locus_tag_bf\");",
-                          "if (!bfLocus) {",
-                          "    console.warn(\"[BF gene] skipped — run Orthologs-to-BF first and ensure BF is indexed\");",
-                          "    pm.test(\"BF locus was resolved by prior ortholog request\", function () {",
-                          "        pm.expect.fail(\"locus_tag_bf is empty; resolve orthologs to BF first\");",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "",
-                          "    const gene = pm.response.json().data;",
-                          "    pm.test(\"BF locus matches resolved ortholog\", function () {",
-                          "        pm.expect(gene.locus_tag).to.eql(bfLocus);",
-                          "    });",
-                          "",
-                          "    const fields = [\"cog_id\", \"cog_funcats\", \"pfam\", \"interpro\", \"kegg\", \"uniprot_id\", \"essentiality\", \"has_amr_info\", \"amr\", \"defense\", \"mobilome\", \"dbcan\", \"bgc\", \"unifire\", \"ontology_terms\"];",
-                          "    const present = [];",
-                          "    const missing = [];",
-                          "    fields.forEach(function (f) {",
-                          "        const v = gene[f];",
-                          "        const empty = v === null || v === undefined || v === \"\" || (Array.isArray(v) && v.length === 0)",
-                          "            || (typeof v === \"object\" && !Array.isArray(v) && Object.keys(v).length === 0);",
-                          "        if (empty) { missing.push(f); } else { present.push(f); }",
-                          "    });",
-                          "    console.log(\"[BF annotation] present:\", present.join(\", \") || \"(none)\");",
-                          "    console.log(\"[BF annotation] missing:\", missing.join(\", \") || \"(none)\");",
-                          "",
-                          "    const buPresent = (pm.collectionVariables.get(\"cmp_bu_present_fields\") || \"\").split(\",\").filter(Boolean);",
-                          "    const gaps = buPresent.filter(function (f) { return missing.indexOf(f) !== -1; });",
-                          "    console.log(\"[gap vs BU] fields present on BU but missing on BF:\", gaps.join(\", \") || \"(none)\");",
-                          "    pm.collectionVariables.set(\"cmp_bf_present_fields\", present.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_bf_missing_fields\", missing.join(\",\"));",
-                          "    pm.collectionVariables.set(\"cmp_gaps_vs_bu\", gaps.join(\",\"));",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/{{locus_tag_bf}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "{{locus_tag_bf}}"
-                      ]
-                    },
-                    "description": "Fetch the resolved BF ortholog and log annotation gaps relative to the BU fields recorded by 01-BU-gene-detail. Requires 02-Orthologs-to-BF first."
-                  },
-                  "response": []
-                }
-              ]
-            },
-            {
-              "name": "05 Cross-isolate search",
-              "item": [
-                {
-                  "name": "Advanced-search-dnaA-pfam-across-BU-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "const body = pm.response.json();",
-                          "const rows = body.data || [];",
-                          "const byIsolate = {};",
-                          "rows.forEach(function (g) {",
-                          "    byIsolate[g.isolate_name] = (byIsolate[g.isolate_name] || 0) + 1;",
-                          "});",
-                          "console.log(\"[pfam search] hits by isolate:\", JSON.stringify(byIsolate));",
-                          "pm.test(\"BU contributes at least one Pfam hit\", function () {",
-                          "    pm.expect(byIsolate[pm.collectionVariables.get(\"isolate_name\")] || 0).to.be.above(0);",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/search/advanced?query=&page=1&per_page=20&sort_field=locus_tag&sort_order=asc&isolates={{isolates_bu_bf}}&filter=pfam:{{pfam_cmp_dnaa}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "search",
-                        "advanced"
-                      ],
-                      "query": [
-                        {
-                          "key": "query",
-                          "value": ""
-                        },
-                        {
-                          "key": "page",
-                          "value": "1"
-                        },
-                        {
-                          "key": "per_page",
-                          "value": "20"
-                        },
-                        {
-                          "key": "sort_field",
-                          "value": "locus_tag"
-                        },
-                        {
-                          "key": "sort_order",
-                          "value": "asc"
-                        },
-                        {
-                          "key": "isolates",
-                          "value": "{{isolates_bu_bf}}"
-                        },
-                        {
-                          "key": "filter",
-                          "value": "pfam:{{pfam_cmp_dnaa}}"
-                        }
-                      ]
-                    },
-                    "description": "Shared Pfam (dnaA PF00308) across BU + BF isolates — checks whether the 20hm type strain surfaces the same domain hit."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Advanced-search-AMR-across-BU-BF",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});",
-                          "const rows = pm.response.json().data || [];",
-                          "const byIsolate = {};",
-                          "rows.forEach(function (g) {",
-                          "    byIsolate[g.isolate_name] = (byIsolate[g.isolate_name] || 0) + 1;",
-                          "});",
-                          "console.log(\"[AMR search] has_amr_info hits by isolate:\", JSON.stringify(byIsolate));",
-                          "pm.test(\"BU has at least one AMR gene\", function () {",
-                          "    pm.expect(byIsolate[pm.collectionVariables.get(\"isolate_name\")] || 0).to.be.above(0);",
-                          "});",
-                          "if (!(byIsolate[pm.collectionVariables.get(\"isolate_name_bf\")] > 0)) {",
-                          "    console.warn(\"[AMR search] no BF AMR hits — possible annotation gap or missing index\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/search/advanced?query=&page=1&per_page=50&sort_field=locus_tag&sort_order=asc&isolates={{isolates_bu_bf}}&filter=has_amr_info:true",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "search",
-                        "advanced"
-                      ],
-                      "query": [
-                        {
-                          "key": "query",
-                          "value": ""
-                        },
-                        {
-                          "key": "page",
-                          "value": "1"
-                        },
-                        {
-                          "key": "per_page",
-                          "value": "50"
-                        },
-                        {
-                          "key": "sort_field",
-                          "value": "locus_tag"
-                        },
-                        {
-                          "key": "sort_order",
-                          "value": "asc"
-                        },
-                        {
-                          "key": "isolates",
-                          "value": "{{isolates_bu_bf}}"
-                        },
-                        {
-                          "key": "filter",
-                          "value": "has_amr_info:true"
-                        }
-                      ]
-                    },
-                    "description": "Count AMR-annotated genes on BU vs BF type strains."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Faceted-search-BU-species-baseline",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Status code is 200\", function () {",
-                          "    pm.response.to.have.status(200);",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/faceted-search?species_acronym={{species_acronym}}&limit=5&pfam={{pfam_cmp_dnaa}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "faceted-search"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym}}"
-                        },
-                        {
-                          "key": "limit",
-                          "value": "5"
-                        },
-                        {
-                          "key": "pfam",
-                          "value": "{{pfam_cmp_dnaa}}"
-                        }
-                      ]
-                    },
-                    "description": "BU faceted baseline for dnaA Pfam (control before BF comparison)."
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Faceted-search-BF-species",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "const code = pm.response.code;",
-                          "if (code >= 400) {",
-                          "    console.warn(\"[faceted BF] HTTP\", code, pm.response.text());",
-                          "    pm.test(\"BF faceted search unavailable (log only)\", function () {",
-                          "        pm.expect(code).to.be.at.least(400);",
-                          "    });",
-                          "} else {",
-                          "    pm.test(\"Status code is 200\", function () {",
-                          "        pm.response.to.have.status(200);",
-                          "    });",
-                          "    console.log(\"[faceted BF] ok — inspect facets/results for dnaA Pfam coverage\");",
-                          "}"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{mett-current}}/api/genes/faceted-search?species_acronym={{species_acronym_bf}}&limit=5&pfam={{pfam_cmp_dnaa}}",
-                      "host": [
-                        "{{mett-current}}"
-                      ],
-                      "path": [
-                        "api",
-                        "genes",
-                        "faceted-search"
-                      ],
-                      "query": [
-                        {
-                          "key": "species_acronym",
-                          "value": "{{species_acronym_bf}}"
-                        },
-                        {
-                          "key": "limit",
-                          "value": "5"
-                        },
-                        {
-                          "key": "pfam",
-                          "value": "{{pfam_cmp_dnaa}}"
-                        }
-                      ]
-                    },
-                    "description": "BF faceted search for the same dnaA Pfam. Soft-logs if species is not enabled / not indexed yet."
-                  },
-                  "response": []
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "description": "Compare annotation depth between the HD BU type strain (BU_ATCC8492) and a 20hm Bacteroides type strain (default BF_NCTC9343).\n\n**Fixtures:** dnaA (core), rpsR (essential ribosomal), per1/cblA (AMR), RnlAB (defense/MGE).\n\n**How to run each gene folder:** 01 → 02 → 03. Console logs list present/missing annotation layers and gaps vs BU.\n\n**Note:** BF requests soft-warn until the 20hm isolate is indexed.",
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "// Annotation comparison fixtures (BU_ATCC8492 vs BF_NCTC9343)\n// Edit values here when fixtures change; run this request before the rest of the folder.\n\nconst fixtures = {\n    isolate_name: \"BU_ATCC8492\",\n    species_acronym: \"BU\",\n    isolate_name_bf: \"BF_NCTC9343\",\n    species_acronym_bf: \"BF\",\n    isolates_bu_bf: \"BU_ATCC8492,BF_NCTC9343\",\n    locus_tag_cmp_dnaa: \"BU_ATCC8492_00001\",\n    locus_tag_cmp_rpsr: \"BU_ATCC8492_00077\",\n    locus_tag_cmp_amr: \"BU_ATCC8492_03118\",\n    locus_tag_cmp_defense: \"BU_ATCC8492_00183\",\n    pfam_cmp_dnaa: \"PF00308\",\n    locus_tag_bf: \"\",\n    cmp_expected_locus: \"\",\n    cmp_bu_present_fields: \"\",\n    cmp_bu_missing_fields: \"\",\n    cmp_bf_present_fields: \"\",\n    cmp_bf_missing_fields: \"\",\n    cmp_gaps_vs_bu: \"\"\n};\n\nObject.entries(fixtures).forEach(([key, value]) => {\n    pm.collectionVariables.set(key, value);\n});\n\nconsole.log(\"[init] set\", Object.keys(fixtures).length, \"fixtures:\", Object.keys(fixtures).join(\", \"));"
-            ]
-          }
-        },
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const expected = [\"cmp_bf_missing_fields\", \"cmp_bf_present_fields\", \"cmp_bu_missing_fields\", \"cmp_bu_present_fields\", \"cmp_expected_locus\", \"cmp_gaps_vs_bu\", \"isolate_name\", \"isolate_name_bf\", \"isolates_bu_bf\", \"locus_tag_bf\", \"locus_tag_cmp_amr\", \"locus_tag_cmp_defense\", \"locus_tag_cmp_dnaa\", \"locus_tag_cmp_rpsr\", \"pfam_cmp_dnaa\", \"species_acronym\", \"species_acronym_bf\"];\npm.test(\"Folder fixtures are set on the collection\", function () {\n    expected.forEach(function (key) {\n        const v = pm.collectionVariables.get(key);\n        pm.expect(v, key + \" should be set\").to.not.be.undefined;\n        pm.expect(v, key + \" should not be null\").to.not.eql(null);\n    });\n});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "GFF ingest BU_2243B",
-      "item": [
-        {
-          "name": "01-Gene-count-matches-CDS",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "pm.test(\"BU_2243B has one gene row per CDS\", function () {",
-                  "    const pagination = pm.response.json().pagination;",
-                  "    pm.expect(pagination.total_results).to.eql(parseInt(pm.collectionVariables.get(\"gff2243_gene_count\"), 10));",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{mett-current}}/api/genomes/{{isolate_name_bu_2243b}}/genes?page=1&per_page=1",
-              "host": [
-                "{{mett-current}}"
-              ],
-              "path": [
-                "api",
-                "genomes",
-                "{{isolate_name_bu_2243b}}",
-                "genes"
-              ],
-              "query": [
-                {
-                  "key": "page",
-                  "value": "1"
-                },
-                {
-                  "key": "per_page",
-                  "value": "1"
-                }
-              ]
-            },
-            "description": "One indexed gene per protein CDS in BU_2243B_annotations.gff (3682). Fails when the file is ingested as CDS-only, because import keeps type=gene rows."
-          },
-          "response": []
-        },
-        {
-          "name": "02-dnaA-coordinates-and-ids",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_dnaa\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"dnaA coordinates and name match the GFF\", function () {",
-                  "    pm.expect(gene.seq_id).to.eql(\"contig_1\");",
-                  "    pm.expect(gene.start_position).to.eql(1);",
-                  "    pm.expect(gene.end_position).to.eql(1386);",
-                  "    pm.expect(gene.gene_name).to.eql(\"dnaA\");",
-                  "    pm.expect(gene.product).to.eql(\"Chromosomal replication initiator protein DnaA\");",
-                  "    pm.expect(String(gene.product_source).toLowerCase()).to.eql(\"prokka\");",
-                  "});",
-                  "",
-                  "pm.test(\"Identifier lists are separate tokens\", function () {",
-                  "    pm.expect(gene.pfam).to.include(\"PF00308\");",
-                  "    pm.expect(gene.kegg).to.include(\"ko:K02313\");",
-                  "    pm.expect(gene.interpro).to.include(\"IPR001957\");",
-                  "    pm.expect(gene.cog_funcats).to.include(\"L\");",
-                  "    pm.expect(gene.cog_id).to.include(\"COG0593\");",
-                  "    pm.expect(gene.eggnog).to.eql(\"411479.BACUNI_01739\");",
-                  "    [\"pfam\", \"kegg\", \"interpro\", \"cog_id\", \"cog_funcats\"].forEach(function (field) {",
-                  "        gene[field].forEach(function (token) {",
-                  "            pm.expect(token, field).to.not.include(\",\");",
-                  "            pm.expect(token, field).to.not.include(\"%\");",
-                  "        });",
-                  "    });",
-                  "});",
-                  "",
-                  "pm.test(\"dnaA payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_dnaa}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_dnaa}}"
-                ]
-              }
-            },
-            "description": "Stable dnaA call. Identifier lists stay split tokens, and no text field is left percent-encoded."
-          },
-          "response": []
-        },
-        {
-          "name": "03-Product-comma-is-decoded",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_product\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"Product displays a comma instead of %2C\", function () {",
-                  "    pm.expect(gene.product).to.eql(\"Glycosyltransferase, group 2 family protein\");",
-                  "    pm.expect(gene.product).to.not.include(\"%2C\");",
-                  "});",
-                  "",
-                  "pm.test(\"UniRef cross-reference survived attribute parsing\", function () {",
-                  "    const hit = (gene.dbxref || []).find(function (entry) { return entry.db === \"UniRef\"; });",
-                  "    pm.expect(hit, \"Dbxref UniRef\").to.be.an(\"object\");",
-                  "    pm.expect(hit.ref).to.eql(\"UniRef90_A0ABC9N965\");",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_product}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_product}}"
-                ]
-              }
-            },
-            "description": "GFF product is Glycosyltransferase%2C group 2 family protein. The API must return the comma."
-          },
-          "response": []
-        },
-        {
-          "name": "04-Product-prime-comma-is-decoded",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_cpda\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"Product displays 3',5' instead of 3'%2C5'\", function () {",
-                  "    pm.expect(gene.product).to.eql(\"3',5'-cyclic adenosine monophosphate phosphodiesterase CpdA\");",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_cpda}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_cpda}}"
-                ]
-              }
-            },
-            "description": "GFF product is 3'%2C5'-cyclic adenosine monophosphate phosphodiesterase CpdA. The API must return 3',5'."
-          },
-          "response": []
-        },
-        {
-          "name": "05-UniFIRE-fullname-comma-is-decoded",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_unifire\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "const decoded = \"7,8-dihydroneopterin aldolase\";",
-                  "",
-                  "pm.test(\"UniFIRE names display 7,8 instead of 7%2C8\", function () {",
-                  "    pm.expect(gene.uf_prot_rec_fullname).to.eql(decoded);",
-                  "    pm.expect(gene.unifire, \"unifire block\").to.be.an(\"object\");",
-                  "    pm.expect(gene.unifire.protein_fullname).to.eql(decoded);",
-                  "    pm.expect(gene.unifire.alt_protein_fullname).to.eql(decoded);",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_unifire}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_unifire}}"
-                ]
-              }
-            },
-            "description": "GFF uf_prot_rec_fullname and uf_prot_alt_fullname are 7%2C8-dihydroneopterin aldolase. Both API names must return 7,8."
-          },
-          "response": []
-        },
-        {
-          "name": "06-Mixed-list-comma-and-encoded-comma",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_mixed\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"Fullname keeps the list comma and decodes the comma inside 3,4\", function () {",
-                  "    pm.expect(gene.uf_prot_rec_fullname).to.eql(",
-                  "        \"Riboflavin biosynthesis protein RibBA,3,4-dihydroxy-2-butanone 4-phosphate synthase\"",
-                  "    );",
-                  "    pm.expect(gene.unifire.protein_fullname).to.eql(gene.uf_prot_rec_fullname);",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_mixed}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_mixed}}"
-                ]
-              }
-            },
-            "description": "The comma between protein names stays a separator. The comma inside 3,4-dihydroxy is percent-encoded in the GFF and must be decoded in the API."
-          },
-          "response": []
-        },
-        {
-          "name": "07-Pseudogene-note-percent-is-decoded",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_note\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"Note displays 144.5% instead of 144.5%25\", function () {",
-                  "    pm.expect(gene.metadata, \"metadata.note missing\").to.be.an(\"object\");",
-                  "    pm.expect(gene.metadata.note).to.eql(",
-                  "        \"Pseudogene candidate. Reason(s):ORF is 144.5% of the average length of hits to this gene.\"",
-                  "    );",
-                  "});",
-                  "",
-                  "pm.test(\"dbCAN family from dbcan_annotation is returned\", function () {",
-                  "    pm.expect(gene.dbcan, \"dbcan block missing\").to.be.an(\"object\");",
-                  "    pm.expect(gene.dbcan.prot_type).to.eql(\"CAZyme\");",
-                  "    pm.expect(gene.dbcan.prot_family).to.include(\"GH77_e22\");",
-                  "    pm.expect(gene.dbcan.prot_family).to.include(\"CBM20_e2\");",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_note}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_note}}"
-                ]
-              }
-            },
-            "description": "GFF tag Note uses %25 for a percent sign and the importer currently reads lowercase note. The API metadata.note must contain 144.5%, and dbCAN families from dbcan_annotation must still be present."
-          },
-          "response": []
-        },
-        {
-          "name": "08-AMR-symbol-from-renamed-tag",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function encodedHits(value, path, found) {",
-                  "    if (typeof value === \"string\") {",
-                  "        if (value.indexOf(\"%2C\") !== -1 || value.indexOf(\"%25\") !== -1 || value.indexOf(\"\\\\,\") !== -1) {",
-                  "            found.push(path + \" = \" + value);",
-                  "        }",
-                  "        return;",
-                  "    }",
-                  "    if (Array.isArray(value)) {",
-                  "        value.forEach(function (item, i) {",
-                  "            encodedHits(item, path + \"[\" + i + \"]\", found);",
-                  "        });",
-                  "        return;",
-                  "    }",
-                  "    if (value && typeof value === \"object\") {",
-                  "        Object.keys(value).forEach(function (key) {",
-                  "            encodedHits(value[key], path ? path + \".\" + key : key, found);",
-                  "        });",
-                  "    }",
-                  "}",
-                  "",
-                  "function assertDecoded(gene) {",
-                  "    const found = [];",
-                  "    encodedHits(gene, \"gene\", found);",
-                  "    pm.expect(found, \"still GFF-escaped:\\n\" + found.join(\"\\n\")).to.eql([]);",
-                  "}",
-                  "",
-                  "pm.test(\"Status code is 200\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "",
-                  "const gene = pm.response.json().data;",
-                  "pm.test(\"Returned gene is the BU_2243B fixture\", function () {",
-                  "    pm.expect(gene.locus_tag).to.eql(pm.collectionVariables.get(\"gff2243_amr\"));",
-                  "    pm.expect(gene.isolate_name).to.eql(pm.collectionVariables.get(\"isolate_name_bu_2243b\"));",
-                  "    pm.expect(gene.feature_type).to.eql(\"gene\");",
-                  "});",
-                  "",
-                  "pm.test(\"AMR symbol and name are populated\", function () {",
-                  "    pm.expect(gene.has_amr_info).to.eql(true);",
-                  "    pm.expect(gene.amr).to.be.an(\"array\").and.to.have.lengthOf.at.least(1);",
-                  "    pm.expect(gene.amr[0].gene_symbol).to.eql(\"tet(Q)\");",
-                  "    pm.expect(gene.amr[0].sequence_name).to.eql(\"tetracycline resistance ribosomal protection protein Tet(Q)\");",
-                  "    pm.expect(gene.amr[0].drug_class).to.eql(\"TETRACYCLINE\");",
-                  "});",
-                  "",
-                  "pm.test(\"Gene payload shows decoded text, not GFF escapes\", function () {",
-                  "    assertDecoded(gene);",
-                  "});"
-                ],
-                "packages": {}
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{mett-current}}/api/genes/{{gff2243_amr}}",
-                "host": [
-                  "{{mett-current}}"
-                ],
-                "path": [
-                  "api",
-                  "genes",
-                  "{{gff2243_amr}}"
-                ]
-              }
-            },
-            "description": "New GFF stores the symbol on amrfinderplus_element_symbol. The API field remains amr[].gene_symbol and must show tet(Q), not an empty symbol."
-          },
-          "response": []
-        }
-      ],
-      "description": "Checks BU_2243B after the new mettannotator GFF is ingested (gene rows copied from CDS). Free-text fields must return decoded characters: a comma for `%2C` and a percent sign for `%25`. A literal `%2C` or `%25` anywhere in the gene payload fails the request. Mobilome and virify are not asserted; those steps are applied after this file.",
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const fixtures = {\n    isolate_name_bu_2243b: \"BU_2243B\",\n    gff2243_gene_count: \"3682\",\n    gff2243_dnaa: \"BU_2243B_00001\",\n    gff2243_product: \"BU_2243B_00007\",\n    gff2243_cpda: \"BU_2243B_00065\",\n    gff2243_unifire: \"BU_2243B_00005\",\n    gff2243_mixed: \"BU_2243B_00231\",\n    gff2243_note: \"BU_2243B_00004\",\n    gff2243_amr: \"BU_2243B_00685\"\n};\n\nObject.entries(fixtures).forEach(([key, value]) => {\n    pm.collectionVariables.set(key, value);\n});"
             ]
           }
         }

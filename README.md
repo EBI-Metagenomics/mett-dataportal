@@ -661,7 +661,7 @@ python manage.py import_features \
 
 ```bash
 python manage.py import_features \
-  --index mett-v1-features \
+  --index mett-v1-g002-features \
   --local-root ../data-generators/data/generated/mettannotator/gff3_files/
 ```
 
